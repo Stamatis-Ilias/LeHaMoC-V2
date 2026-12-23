@@ -226,7 +226,7 @@ def inj_spectrum(V_R0, g, index_min, index_max, p1, L_log10, mass, PL_inj, g_br_
         index_br = np.abs(g - g_br).argmin()
         gb = g[index_br]   
         
-        I1 = np.trapz(g[:index_br+1]**(1.0 - p1), g[:index_br+1])
+        I1 = np.trapz(g[index_min:index_br+1]**(1.0 - p1), g[:index_br+1])
         if PL_inj == 1:
             I2 = gb**(p2 - p1) * np.trapz(g[index_br+1:index_max]**(1.0 - p2), g[index_br+1:index_max])
             A = L / (mass * c**2 * (I1 + I2))
