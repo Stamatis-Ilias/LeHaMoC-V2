@@ -214,35 +214,28 @@ def find_injection_bounds(grid: np.ndarray, log10_min: float, log10_max: float) 
 
 @njit(cache=True, fastmath=True)
 def inj_spectrum(V_R0, g, index_min, index_max, p1, L_log10, mass, PL_inj, g_br_log10, p2):
-    """
-    inj : 1D array
-        Injection array on the same grid as g.
-    """
-    inj = np.zeros_like(g)
+    inj = np.zeros(len(g))
     L = 10.0**L_log10
     g_cut = g[index_max]
+    end = index_max if PL_inj == 1 else len(g) - 1
+    # Broken power law
     if g_br_log10 != 0:
-        g_br = 10**g_br_log10 
-        index_br = np.abs(g - g_br).argmin()
-        gb = g[index_br]   
-        
-        I1 = np.trapz(g[index_min:index_br+1]**(1.0 - p1), g[:index_br+1])
-        if PL_inj == 1:
-            I2 = gb**(p2 - p1) * np.trapz(g[index_br:index_max]**(1.0 - p2), g[index_br:index_max])
-            A = L / (mass * c**2 * (I1 + I2))
-            inj[index_min:index_br+1] = (A * g[index_min:index_br+1]**(-p1) / V_R0)
-            inj[index_br+1:index_max] = (A * gb ** (p2 - p1) * g[index_br+1:index_max]**(-p2) / V_R0)
-        else: 
-            I2 = gb**(p2 - p1) * np.trapz(g[index_br:]**(1.0 - p2) * np.exp(-g[index_br:] / g[index_max]), g[index_br:])
-            A = L / (mass * c**2 * (I1 + I2))
-            inj[index_min:index_br+1] = (A * g[index_min:index_br+1]**(-p1) / V_R0)
-            inj[index_br+1:] = A * gb ** (p2 - p1) * g[index_br+1:]**(-p2) * np.exp(-g[index_br+1:] / g[index_max])/V_R0
+        gb = 10.0**g_br_log10
+        if not (g[index_min] <= gb <= g[end-1]):
+            raise ValueError("Break outside the injection range")
+        index_br = np.searchsorted(g, gb, side="right")
+        inj[index_min:index_br] = (g[index_min:index_br]/gb)**(-p1)
+        inj[index_br:end] = (g[index_br:end]/gb)**(-p2)
+        if PL_inj != 1:
+            inj[index_br:end] *= np.exp(-(g[index_br:end]-gb)/g_cut)
+    # Single power law
     else:
-        if PL_inj == 1:
-            inj[index_min:index_max] = L/np.trapz(mass*c**2.*g[index_min:index_max]**(-p1+2.),np.log(g[index_min:index_max]))*g[index_min:index_max]**(-p1)/V_R0
-        else:
-            inj[index_min:] = L/np.trapz(mass*c**2.*g[index_min:]**(-p1+2.)*np.exp(-g[index_min:]/g_cut),np.log(g[index_min:]))*g[index_min:]**(-p1) * np.exp(-g[index_min:]/g[index_max])/V_R0
-    return inj
+        inj[index_min:end] = g[index_min:end]**(-p1)
+        if PL_inj != 1:
+            inj[index_min:end] *= np.exp(-g[index_min:end]/g_cut)
+    I = np.trapz(g * inj, g)
+    A = L / (mass * c**2 * I)
+    return A * inj / V_R0
     
 @njit(cache=True)
 def interp_log_numba(x, xp, fp):
